@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-awa-dark: #1B3A6B;
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background-color: #F8FAFC;
+  color: #1E293B;
+}

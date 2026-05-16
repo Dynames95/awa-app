@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(pkill -f \"next dev\")",
+      "Bash(taskkill /PID 23420 /F)",
+      "Bash(kill 23420)",
+      "PowerShell(Stop-Process *)",
+      "Bash(curl -s -X POST http://appserver31.dyndns.org:8104/web/api/chess/v1/auth/login -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{\"usuario\":\"API\",\"password\":\"API123\"}')",
+      "Bash(git add *)"
+    ]
+  }
+}
