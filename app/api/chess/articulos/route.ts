@@ -1,23 +1,14 @@
-import { chessGet } from '@/lib/chess-client'
-import type { Articulo } from '@/types'
+import { fetchAllArticulos } from '@/lib/chess-client'
 
-interface ArticulosResponse {
-  Articulos: {
-    eArticulos: Articulo[]
-  }
-}
-
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const { searchParams } = new URL(request.url)
-    const articulo = searchParams.get('articulo') ?? ''
-    const nroLote = searchParams.get('nroLote') ?? ''
-    const anulado = searchParams.get('anulado') ?? 'false'
+    const todos = await fetchAllArticulos()
+    const visibles = todos.filter(a => a.visibleMobile)
 
-    const data = await chessGet<ArticulosResponse>('/articulos/', { articulo, nroLote, anulado })
-    const visibles = data.Articulos.eArticulos.filter(a => a.visibleMobile)
+    // Primeros 2 artículos completos (con eAgrupaciones) para referencia de idFormaAgrupar
+    const _muestra = todos.slice(0, 2)
 
-    return Response.json(visibles)
+    return Response.json({ articulos: visibles, _muestra })
   } catch (err) {
     return Response.json(
       { error: (err as Error).message },

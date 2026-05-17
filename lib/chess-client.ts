@@ -1,3 +1,5 @@
+import type { Articulo } from '@/types'
+
 const BASE_URL = `${process.env.CHESS_BASE_URL}/web/api/chess/v1`
 
 let sessionId: string | null = null
@@ -36,7 +38,7 @@ export async function chessGet<T>(path: string, params?: Record<string, string>)
   }
 
   const res = await fetch(url.toString(), {
-    headers: { Cookie: sid },
+    headers: { Cookie: sid, Accept: 'application/json' },
   })
 
   if (res.status === 401) {
@@ -44,7 +46,7 @@ export async function chessGet<T>(path: string, params?: Record<string, string>)
     sessionId = null
     const newSid = await getSession()
     const retry = await fetch(url.toString(), {
-      headers: { Cookie: newSid },
+      headers: { Cookie: newSid, Accept: 'application/json' },
     })
     if (!retry.ok) throw new Error(`Chess API error after re-auth: ${retry.status}`)
     return retry.json() as Promise<T>
@@ -52,4 +54,32 @@ export async function chessGet<T>(path: string, params?: Record<string, string>)
 
   if (!res.ok) throw new Error(`Chess API error: ${res.status} ${path}`)
   return res.json() as Promise<T>
+}
+
+interface ArticulosERP {
+  Articulos: { eArticulos: Articulo[] }
+}
+
+export async function fetchAllArticulos(): Promise<Articulo[]> {
+  const all: Articulo[] = []
+
+  for (let nroLote = 1; nroLote <= 20; nroLote++) {
+    const data = await chessGet<ArticulosERP>('/articulos/', {
+      articulo: '',
+      nroLote: String(nroLote),
+      anulado: 'false',
+    })
+
+    const page = data?.Articulos?.eArticulos
+    if (!Array.isArray(page) || page.length === 0) {
+      console.log(`[fetchAllArticulos] lote ${nroLote}: fin`)
+      break
+    }
+
+    console.log(`[fetchAllArticulos] lote ${nroLote}: ${page.length} artículos`)
+    all.push(...page)
+  }
+
+  console.log(`[fetchAllArticulos] total: ${all.length} artículos`)
+  return all
 }

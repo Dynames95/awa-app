@@ -1,3 +1,11 @@
+export interface Agrupacion {
+  idFormaAgrupar: string
+  desFormaAgrupar: string
+  idArticulo: number
+  idAgrupacion: string
+  desAgrupacion: string
+}
+
 export interface Articulo {
   idArticulo: number
   desArticulo: string
@@ -5,9 +13,9 @@ export interface Articulo {
   unidadesBulto: number
   minimoVenta: number
   visibleMobile: boolean
-  codBarraBulto?: number
-  codBarraUnidad?: number
-  desAgrupacion?: string
+  codBarraBulto?: string
+  codBarraUnidad?: string
+  eAgrupaciones?: Agrupacion[]
 }
 
 export interface StockArticulo {

@@ -1,13 +1,27 @@
-import { chessGet } from '@/lib/chess-client'
+import { chessGet, fetchAllArticulos } from '@/lib/chess-client'
 import { getPrecios, getPromociones } from '@/lib/sharepoint-client'
 import { getPrecio } from '@/lib/price-engine'
 import { aplicarPromociones } from '@/lib/promo-engine'
 import { indexarStock } from '@/lib/stock-engine'
-import type { Articulo, StockArticulo, ArticuloCatalogo } from '@/types'
+import type { StockArticulo, ArticuloCatalogo, Agrupacion } from '@/types'
 
-interface ArticulosResponse {
-  Articulos: { eArticulos: Articulo[] }
+const DES_FORMA_CATEGORIA = 'GENERICO'
+const DES_FORMA_MARCA = 'MARCA'
+
+function matchAgrupacion(
+  agrupaciones: Agrupacion[] | undefined,
+  desFormaAgrupar: string,
+  desAgrupacion: string,
+): boolean {
+  return (
+    agrupaciones?.some(
+      a =>
+        a.desFormaAgrupar === desFormaAgrupar &&
+        a.desAgrupacion.toLowerCase() === desAgrupacion
+    ) ?? false
+  )
 }
+
 interface StockResponse {
   dsStockFisicoApi: { dsStock: StockArticulo[] }
 }
@@ -28,16 +42,20 @@ export async function GET(request: Request) {
       return Response.json({ error: 'idListaPrecio requerido' }, { status: 400 })
     }
 
+    const categoriaFilter = searchParams.get('categoria')?.trim().toLowerCase()
+    const marcaFilter = searchParams.get('marca')?.trim().toLowerCase()
+    const busquedaFilter = searchParams.get('busqueda')?.trim().toLowerCase()
+
     const idDeposito = process.env.CHESS_ID_DEPOSITO ?? ''
 
-    const [articulosRaw, stockRaw, precios, promociones] = await Promise.all([
-      chessGet<ArticulosResponse>('/articulos/', { articulo: '', nroLote: '', anulado: 'false' }),
+    const [articulosTodos, stockRaw, precios, promociones] = await Promise.all([
+      fetchAllArticulos(),
       chessGet<StockResponse>('/stock/', { idDeposito, fechastock: fechastockHoy() }),
       getPrecios(),
       getPromociones(),
     ])
 
-    const articulos = articulosRaw.Articulos.eArticulos.filter(a => a.visibleMobile)
+    const articulos = articulosTodos.filter(a => a.visibleMobile)
     const stockMap = indexarStock(stockRaw.dsStockFisicoApi.dsStock)
 
     const promoMap = new Map<number, typeof promociones>()
@@ -77,7 +95,28 @@ export async function GET(request: Request) {
       })
     }
 
-    return Response.json(catalogo)
+    let resultado = catalogo
+
+    if (categoriaFilter) {
+      resultado = resultado.filter(item =>
+        matchAgrupacion(item.articulo.eAgrupaciones, DES_FORMA_CATEGORIA, categoriaFilter)
+      )
+    }
+
+    if (marcaFilter) {
+      resultado = resultado.filter(item =>
+        matchAgrupacion(item.articulo.eAgrupaciones, DES_FORMA_MARCA, marcaFilter)
+      )
+    }
+
+    if (busquedaFilter) {
+      resultado = resultado.filter(item =>
+        item.articulo.desArticulo.toLowerCase().includes(busquedaFilter)
+      )
+    }
+
+
+    return Response.json(resultado)
   } catch (err) {
     return Response.json(
       { error: (err as Error).message },

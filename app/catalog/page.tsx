@@ -143,6 +143,11 @@ function ProductCard({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+interface Opciones {
+  categorias: string[]
+  marcas: string[]
+}
+
 export default function CatalogPage() {
   const router = useRouter()
   const { state, addItem } = useCart()
@@ -150,15 +155,52 @@ export default function CatalogPage() {
   const [catalogo, setCatalogo] = useState<ArticuloCatalogo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [busqueda, setBusqueda] = useState('')
-  const [grupoActivo, setGrupoActivo] = useState('Todos')
+  const [busqueda, setBusqueda] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return new URLSearchParams(window.location.search).get('busqueda') ?? ''
+  })
+  const [categoriaActiva, setCategoriaActiva] = useState('')
+  const [marcaActiva, setMarcaActiva] = useState('')
+  const [opciones, setOpciones] = useState<Opciones>({ categorias: [], marcas: [] })
 
   useEffect(() => { window.scrollTo(0, 0) }, [])
 
+  // Actualiza la lista de marcas cada vez que cambia la categoría activa
+  useEffect(() => {
+    let cancelled = false
+    const url = categoriaActiva
+      ? `/api/chess/categorias?categoria=${encodeURIComponent(categoriaActiva)}`
+      : '/api/chess/categorias'
+    fetch(url)
+      .then(r => r.json() as Promise<Partial<Opciones>>)
+      .then(data => { if (!cancelled && data.marcas) setOpciones(prev => ({ ...prev, marcas: data.marcas! })) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [categoriaActiva])
+
+  // Actualiza la lista de categorías cada vez que cambia la marca activa
+  useEffect(() => {
+    let cancelled = false
+    const url = marcaActiva
+      ? `/api/chess/categorias?marca=${encodeURIComponent(marcaActiva)}`
+      : '/api/chess/categorias'
+    fetch(url)
+      .then(r => r.json() as Promise<Partial<Opciones>>)
+      .then(data => { if (!cancelled && data.categorias) setOpciones(prev => ({ ...prev, categorias: data.categorias! })) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [marcaActiva])
+
   useEffect(() => {
     if (!state.cliente) { router.push('/'); return }
+    setLoading(true)
+    setError(null)
 
-    fetch(`/api/catalog?idListaPrecio=${state.cliente.idListaPrecio}`)
+    const params = new URLSearchParams({ idListaPrecio: String(state.cliente.idListaPrecio) })
+    if (categoriaActiva) params.set('categoria', categoriaActiva)
+    if (marcaActiva) params.set('marca', marcaActiva)
+
+    fetch(`/api/catalog?${params}`)
       .then(res => {
         if (!res.ok) throw new Error('Error al cargar el catálogo')
         return res.json() as Promise<ArticuloCatalogo[]>
@@ -166,23 +208,16 @@ export default function CatalogPage() {
       .then(setCatalogo)
       .catch(err => setError((err as Error).message))
       .finally(() => setLoading(false))
-  }, [state.cliente, router])
-
-  const grupos = useMemo(() => {
-    const set = new Set(catalogo.map(i => i.articulo.desAgrupacion).filter(Boolean) as string[])
-    return ['Todos', ...[...set].sort()]
-  }, [catalogo])
+  }, [state.cliente, router, categoriaActiva, marcaActiva])
 
   const filtrado = useMemo(() => {
+    if (!busqueda) return catalogo
     const q = busqueda.toLowerCase()
-    return catalogo.filter(item => {
-      const matchBusqueda = !q ||
-        item.articulo.desArticulo.toLowerCase().includes(q) ||
-        (item.articulo.desCortaArticulo ?? '').toLowerCase().includes(q)
-      const matchGrupo = grupoActivo === 'Todos' || item.articulo.desAgrupacion === grupoActivo
-      return matchBusqueda && matchGrupo
-    })
-  }, [catalogo, busqueda, grupoActivo])
+    return catalogo.filter(item =>
+      item.articulo.desArticulo.toLowerCase().includes(q) ||
+      (item.articulo.desCortaArticulo ?? '').toLowerCase().includes(q)
+    )
+  }, [catalogo, busqueda])
 
   function handleAdd(item: ArticuloCatalogo, qty: number) {
     addItem(item, qty)
@@ -212,24 +247,29 @@ export default function CatalogPage() {
             />
           </div>
 
-          {/* Group pills */}
-          {grupos.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-              {grupos.map(g => (
-                <button
-                  key={g}
-                  onClick={() => setGrupoActivo(g)}
-                  className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full transition-all duration-200 ${
-                    grupoActivo === g
-                      ? 'bg-[#1B3A6B] text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {g}
-                </button>
+          {/* Dropdowns */}
+          <div className="flex gap-2">
+            <select
+              value={categoriaActiva}
+              onChange={e => setCategoriaActiva(e.target.value)}
+              className="flex-1 text-sm border border-slate-200 rounded-xl py-2 px-3 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-700"
+            >
+              <option value="">Todas las categorías</option>
+              {opciones.categorias.map(c => (
+                <option key={c} value={c}>{c}</option>
               ))}
-            </div>
-          )}
+            </select>
+            <select
+              value={marcaActiva}
+              onChange={e => setMarcaActiva(e.target.value)}
+              className="flex-1 text-sm border border-slate-200 rounded-xl py-2 px-3 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-700"
+            >
+              <option value="">Todas las marcas</option>
+              {opciones.marcas.map(m => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -250,7 +290,8 @@ export default function CatalogPage() {
           <>
             <p className="text-xs text-slate-400 font-medium mb-4">
               {filtrado.length} artículo{filtrado.length !== 1 ? 's' : ''}
-              {grupoActivo !== 'Todos' && ` en "${grupoActivo}"`}
+              {categoriaActiva && ` · ${categoriaActiva}`}
+              {marcaActiva && ` · ${marcaActiva}`}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtrado.map(item => (
